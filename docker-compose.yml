@@ -1,0 +1,55 @@
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:-YourStrong!Passw0rd}"
+    ports:
+      - "1433:1433"
+    volumes:
+      - sql_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      # Database
+      ConnectionStrings__Default: "Server=db;Database=JobMailer;User Id=sa;Password=${MSSQL_SA_PASSWORD:-YourStrong!Passw0rd};TrustServerCertificate=True;Encrypt=False"
+      # Google OAuth
+      Google__ClientId: "${GOOGLE_CLIENT_ID}"
+      Google__ClientSecret: "${GOOGLE_CLIENT_SECRET}"
+      Google__RedirectUri: "${GOOGLE_REDIRECT_URI:-http://localhost:8080/api/auth/google/callback}"
+      # JWT
+      Jwt__Key: "${JWT_KEY:-CHANGE-ME-to-a-random-string-of-32-plus-chars}"
+      Jwt__Issuer: "JobMailer"
+      Jwt__Audience: "JobMailer.Web"
+      Jwt__ExpiryHours: "8"
+      # Web / CORS
+      Web__Url: "${WEB_URL:-http://localhost:8080}"
+      Cors: "${CORS:-http://localhost:8080}"
+      # AI (optional)
+      Ai__Enabled: "${AI_ENABLED:-true}"
+      Ai__BaseUrl: "${AI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai/}"
+      Ai__ApiKey: "${AI_API_KEY:-}"
+      Ai__Model: "${AI_MODEL:-gemini-1.5-flash}"
+      Ai__TimeoutSeconds: "45"
+    volumes:
+      - dp_keys:/app/private/keys
+      - app_logs:/app/private/logs
+
+volumes:
+  sql_data:
+  dp_keys:
+  app_logs:

@@ -35,6 +35,17 @@ export interface RenderedEmail {
   body: string;
 }
 
+export interface ScheduledEmailRecord {
+  id: number;
+  scheduledAt: string;
+  toEmail: string;
+  subject: string;
+  company: string | null;
+  jobTitle: string | null;
+  profileId: number;
+  status: string;
+}
+
 export interface ApplicationRecord {
   id: number;
   company: string | null;

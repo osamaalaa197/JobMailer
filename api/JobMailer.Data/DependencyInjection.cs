@@ -14,6 +14,7 @@ public static class DependencyInjection
         services.AddScoped<IProfileRepository, ProfileRepository>();
         services.AddScoped<ITemplateRepository, TemplateRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
+        services.AddScoped<IScheduledEmailRepository, ScheduledEmailRepository>();
 
         return services;
     }

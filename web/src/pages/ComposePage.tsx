@@ -31,6 +31,7 @@ interface ComposeForm {
   to: string;
   jobDescription: string;
   useAi: boolean;
+  scheduledAt: string;
 }
 
 const emptyForm: ComposeForm = {
@@ -41,7 +42,8 @@ const emptyForm: ComposeForm = {
   receiverName: "",
   to: "",
   jobDescription: "",
-  useAi: true
+  useAi: true,
+  scheduledAt: ""
 };
 
 export default function ComposePage() {
@@ -169,24 +171,41 @@ export default function ComposePage() {
       return;
     }
 
+    const scheduledAt = form.scheduledAt ? new Date(form.scheduledAt) : null;
+    const isScheduled = !!scheduledAt && !Number.isNaN(scheduledAt.getTime()) && scheduledAt.getTime() > Date.now() + 60_000;
+
     setSending(true);
     try {
-      await api.post("/email/send", {
-        profileId: form.profileId,
-        to: form.to.trim(),
-        subject: preview.subject,
-        body: preview.body,
-        company: form.company,
-        jobTitle: form.jobTitle
-      });
-      notify("Application sent.");
+      if (isScheduled) {
+        await api.post("/email/schedule", {
+          profileId: form.profileId,
+          to: form.to.trim(),
+          subject: preview.subject,
+          body: preview.body,
+          company: form.company,
+          jobTitle: form.jobTitle,
+          scheduledAt: scheduledAt!.toISOString()
+        });
+        notify(`Application scheduled for ${scheduledAt!.toLocaleString()}.`);
+      } else {
+        await api.post("/email/send", {
+          profileId: form.profileId,
+          to: form.to.trim(),
+          subject: preview.subject,
+          body: preview.body,
+          company: form.company,
+          jobTitle: form.jobTitle
+        });
+        notify("Application sent.");
+      }
       setPreview(null);
       setForm((current) => ({
         ...current,
         company: "",
         jobTitle: "",
         receiverName: "",
-        to: ""
+        to: "",
+        scheduledAt: ""
       }));
     } catch (error) {
       notify(getApiErrorMessage(error), "error");
@@ -333,6 +352,20 @@ export default function ComposePage() {
                 helperText={form.to.length > 0 && !emailIsValid ? "Enter a valid email address." : " "}
               />
             </Grid>
+
+            <Grid item xs={12} sm={6}>
+              <TextField
+                fullWidth
+                type="datetime-local"
+                label="Schedule send (optional)"
+                value={form.scheduledAt}
+                onChange={(event) => {
+                  setForm((current) => ({ ...current, scheduledAt: event.target.value }));
+                }}
+                InputLabelProps={{ shrink: true }}
+                helperText="Leave empty to send immediately. Pick a future date/time to schedule."
+              />
+            </Grid>
           </Grid>
 
           {selectedProfile && !selectedProfile.hasCv && (
@@ -389,7 +422,11 @@ export default function ComposePage() {
                   }}
                   disabled={sending || !emailIsValid}
                 >
-                  {sending ? "Sending..." : "Send with CV"}
+                  {sending
+                    ? "Working..."
+                    : form.scheduledAt && new Date(form.scheduledAt).getTime() > Date.now() + 60_000
+                    ? "Schedule with CV"
+                    : "Send with CV"}
                 </Button>
                 <Button
                   onClick={() => {

@@ -107,6 +107,7 @@ builder.Services.AddCors(options => options.AddPolicy("Web", policy => policy
     .AllowAnyMethod()));
 
 builder.Services.AddHostedService<DatabaseInitializerHostedService>();
+builder.Services.AddHostedService<ScheduledEmailDispatcherHostedService>();
 
 var app = builder.Build();
 

@@ -73,4 +73,35 @@ public sealed class EmailController(
 
         return Ok(sent);
     }
+
+    [HttpPost("schedule")]
+    public async Task<ActionResult<ScheduledEmailDto>> Schedule(
+        ScheduleRequest request,
+        CancellationToken cancellationToken)
+    {
+        var scheduled = await email.ScheduleAsync(
+            User.GetUserId(),
+            new SendEmailRequest(
+                request.ProfileId,
+                request.To,
+                request.Subject,
+                request.Body,
+                request.Company,
+                request.JobTitle),
+            request.ScheduledAt,
+            cancellationToken);
+
+        return Ok(scheduled);
+    }
+
+    [HttpGet("scheduled")]
+    public async Task<ActionResult<IReadOnlyList<ScheduledEmailDto>>> GetScheduled(CancellationToken cancellationToken) =>
+        Ok(await email.GetScheduledAsync(User.GetUserId(), cancellationToken));
+
+    [HttpDelete("scheduled/{id:int}")]
+    public async Task<IActionResult> CancelScheduled(int id, CancellationToken cancellationToken)
+    {
+        await email.CancelScheduledAsync(User.GetUserId(), id, cancellationToken);
+        return NoContent();
+    }
 }

@@ -16,3 +16,6 @@ web/.env
 api/JobMailer.Api/keys/
 api/private/
 private/
+
+# Docker env (secrets)
+.env

@@ -46,6 +46,16 @@ public sealed record SendEmailRequest(
     string? Company,
     string? JobTitle);
 
+public sealed record ScheduledEmailDto(
+    int Id,
+    DateTime ScheduledAt,
+    string ToEmail,
+    string Subject,
+    string? Company,
+    string? JobTitle,
+    int ProfileId,
+    string Status);
+
 public sealed record ApplicationDto(
     int Id,
     string? Company,

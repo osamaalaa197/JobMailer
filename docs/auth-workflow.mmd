@@ -1,0 +1,71 @@
+flowchart TD
+    %% ============ ENTRY ============
+    A([Start: User opens Web App]) --> B{sessionStorage has JWT?}
+    B -- Yes --> C[AuthProvider: readSession]
+    B -- No --> D[LoginPage]
+
+    %% ============ SESSION VALIDATION ============
+    C --> E[consumeAuthCallback / GET /auth/me]
+    E -- 200 OK --> F[App Shell: Dashboard, Compose, Profiles, Templates, History]
+    E -- 401 --> D
+
+    %% ============ LOGIN (OAuth) ============
+    D --> G[Click: "Sign in with Google"]
+    G --> H[GET /api/auth/google/start]
+    H --> I[AuthController.StartGoogleLogin]
+    I --> J[ResolveGoogleRedirectUri]
+    J --> K[AuthService.CreateGoogleAuthorizationUrl]
+    K --> L["302 Redirect -> https://accounts.google.com/o/oauth2/v2/auth\nparams: client_id, redirect_uri, response_type=code,\nscope, access_type=offline, prompt=consent,\ninclude_granted_scopes=true, state=protected GUID (10min)"]
+    L --> M{User grants consent?}
+    M -- No --> N[Callback: error=access_denied]
+    N --> O["Redirect Web /#error=..."]
+    O --> D
+    M -- Yes --> P["Google redirect: /api/auth/google/callback?code=...&state=..."]
+    P --> Q[AuthController.GoogleCallback]
+    Q --> R{error param present?}
+    R -- Yes --> S[RedirectToLogin message]
+    S --> D
+    R -- No --> T[AuthService.HandleGoogleCallbackAsync]
+    T --> U[Validate inputs: code, redirectUri]
+    U --> V[ValidateState: unprotect state (10min TTL, CSRF guard)]
+    V --> W["GoogleAuthorizationCodeFlow.ExchangeCodeForTokenAsync\n-> TokenResponse (access, refresh, id, expires)"]
+    W --> X["GoogleJsonWebSignature.ValidateAsync(IdToken, audience=ClientId)"]
+    X --> Y{User exists by GoogleId?}
+    Y -- No --> Z["Create User + TemplateDefaults.AddDefaults\nusers.AddAsync"]
+    Y -- Yes --> AA[Load existing User]
+    Z --> AB[Update Email, FullName]
+    AA --> AB
+    AB --> AC["Protect & store AccessToken / RefreshToken\n(Data Protection: JobMailer.OAuthTokens.v1)"]
+    AC --> AD["TokenExpiry = now + ExpiresInSeconds\nLastLogin = now\nSaveChangesAsync"]
+    AD --> AE["JwtTokenService.Create(user) -> JWT (8h)\nClaims: NameIdentifier, Email, Name, Jti"]
+    AE --> AF["Redirect Web /#access_token=JWT"]
+    AF --> AG[AuthContext.consumeAuthCallback]
+    AG --> AH["writeSession(provisional)\nGET /auth/me -> UserInfo"]
+    AH -- 200 --> AI["writeSession(resolved)\nsetSession -> App Shell"]
+    AH -- 401 --> D
+
+    %% ============ AUTHENTICATED USAGE ============
+    F --> AJ["API calls with Axios interceptor\nAuthorization: Bearer JWT"]
+    AJ --> AK{Response 401?}
+    AK -- Yes --> AL["clearSession()\ndispatch UNAUTHORIZED_EVENT"]
+    AL --> D
+    AK -- No --> F
+
+    %% ============ LOGOUT ============
+    F --> AM[Click: "Sign out"]
+    AM --> AN[POST /api/auth/logout (Bearer JWT)]
+    AN --> AO[AuthController.Logout -> LogoutAsync]
+    AO --> AP["Unprotect RefreshToken (or AccessToken)"]
+    AP --> AQ["RevokeGoogleTokenAsync -> POST oauth2.googleapis.com/revoke\n(best-effort)"]
+    AQ --> AR["Clear AccessToken, RefreshToken, TokenExpiry in DB\nSaveChangesAsync"]
+    AR --> AS["Frontend: clearSession()\nsetSession(null)\nsetAuthError(null)"]
+    AS --> D
+
+    %% ============ STYLING ============
+    classDef front fill:#e3f2fd,stroke:#1976d2
+    classDef back fill:#e8f5e9,stroke:#388e3c
+    classDef google fill:#fff3e0,stroke:#f57c00
+    classDef decision fill:#fce4ec,stroke:#c2185b
+    class G,H,I,J,K,L,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,AA,AB,AC,AD,AE,AF,AG,AH,AI,AM,AN,AO,AP,AQ,AR,AS front
+    class B,M,R,Y,AK decision
+    class L,P,W google

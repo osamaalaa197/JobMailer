@@ -24,6 +24,7 @@ public sealed class EmailService(
     IUserRepository users,
     IProfileRepository profiles,
     IApplicationRepository applications,
+    IScheduledEmailRepository scheduledEmails,
     ITokenProtector protector,
     IOptions<GoogleOptions> googleOptions,
     IOptions<TrackingOptions> trackingOptions,
@@ -118,6 +119,96 @@ public sealed class EmailService(
             application.OpenCount,
             application.FirstOpenedAt,
             application.LastOpenedAt);
+    }
+
+    public async Task<ScheduledEmailDto> ScheduleAsync(
+        int userId,
+        SendEmailRequest request,
+        DateTime scheduledAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.To) || !MailAddress.TryCreate(request.To, out _))
+        {
+            throw new AppException("A valid recipient email is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Subject))
+        {
+            throw new AppException("The email subject is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Body))
+        {
+            throw new AppException("The email body is required.");
+        }
+
+        if (scheduledAtUtc <= DateTime.UtcNow.AddMinutes(1))
+        {
+            throw new AppException("Scheduled time must be at least 1 minute in the future.");
+        }
+
+        var user = await users.GetByIdAsync(userId, cancellationToken)
+            ?? throw new UnauthorizedAppException("Your session is no longer valid.");
+
+        var profile = await profiles.GetByIdAsync(request.ProfileId, userId, cancellationToken)
+            ?? throw new NotFoundException("Profile not found.");
+
+        var scheduled = new ScheduledEmail
+        {
+            UserId = user.UserId,
+            ProfileId = profile.Id,
+            ToEmail = request.To.Trim(),
+            Subject = request.Subject.Trim(),
+            Body = request.Body,
+            Company = string.IsNullOrWhiteSpace(request.Company) ? null : request.Company.Trim(),
+            JobTitle = string.IsNullOrWhiteSpace(request.JobTitle) ? null : request.JobTitle.Trim(),
+            ScheduledAt = scheduledAtUtc,
+            Status = "Pending"
+        };
+
+        await scheduledEmails.AddAsync(scheduled, cancellationToken);
+        await scheduledEmails.SaveChangesAsync(cancellationToken);
+
+        return new ScheduledEmailDto(
+            scheduled.Id,
+            scheduled.ScheduledAt,
+            scheduled.ToEmail,
+            scheduled.Subject,
+            scheduled.Company,
+            scheduled.JobTitle,
+            scheduled.ProfileId,
+            scheduled.Status);
+    }
+
+    public async Task<IReadOnlyList<ScheduledEmailDto>> GetScheduledAsync(int userId, CancellationToken cancellationToken = default)
+    {
+        var list = await scheduledEmails.GetByUserIdAsync(userId, cancellationToken);
+        return list.Select(x => new ScheduledEmailDto(
+            x.Id,
+            x.ScheduledAt,
+            x.ToEmail,
+            x.Subject,
+            x.Company,
+            x.JobTitle,
+            x.ProfileId,
+            x.Status)).ToList();
+    }
+
+    public async Task CancelScheduledAsync(int userId, int scheduledEmailId, CancellationToken cancellationToken = default)
+    {
+        var entity = await scheduledEmails.GetByIdAsync(scheduledEmailId, cancellationToken);
+        if (entity is null || entity.UserId != userId)
+        {
+            throw new NotFoundException("Scheduled email not found.");
+        }
+
+        if (entity.Status != "Pending")
+        {
+            throw new AppException("Only pending scheduled emails can be cancelled.");
+        }
+
+        await scheduledEmails.DeleteAsync(scheduledEmailId, cancellationToken);
+        await scheduledEmails.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<string> GetAccessTokenAsync(User user, CancellationToken cancellationToken)

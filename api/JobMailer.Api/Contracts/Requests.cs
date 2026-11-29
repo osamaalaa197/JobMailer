@@ -31,6 +31,15 @@ public sealed record SendRequest(
     string? Company,
     string? JobTitle);
 
+public sealed record ScheduleRequest(
+    [Range(1, int.MaxValue)] int ProfileId,
+    [Required, EmailAddress] string To,
+    [Required, MaxLength(400)] string Subject,
+    [Required] string Body,
+    string? Company,
+    string? JobTitle,
+    [Required] DateTime ScheduledAt);
+
 public sealed record TemplateRequest(
     [Required, MaxLength(120)] string Key,
     [Required, MaxLength(200)] string Subject,

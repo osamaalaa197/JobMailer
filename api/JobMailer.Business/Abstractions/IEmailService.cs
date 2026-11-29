@@ -18,6 +18,12 @@ public interface ITemplateService
 public interface IEmailService
 {
     Task<ApplicationDto> SendAsync(int userId, SendEmailRequest request, CancellationToken cancellationToken = default);
+
+    Task<ScheduledEmailDto> ScheduleAsync(int userId, SendEmailRequest request, DateTime scheduledAtUtc, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ScheduledEmailDto>> GetScheduledAsync(int userId, CancellationToken cancellationToken = default);
+
+    Task CancelScheduledAsync(int userId, int scheduledEmailId, CancellationToken cancellationToken = default);
 }
 
 public interface IApplicationService

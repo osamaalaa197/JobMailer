@@ -13,6 +13,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     public DbSet<Application> Applications => Set<Application>();
 
+    public DbSet<ScheduledEmail> ScheduledEmails => Set<ScheduledEmail>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(entity =>
@@ -74,6 +76,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasIndex(x => new { x.UserId, x.SentAt });
             entity.HasOne(x => x.User)
                 .WithMany(x => x.Applications)
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ScheduledEmail>(entity =>
+        {
+            entity.ToTable("ScheduledEmails");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ToEmail).HasMaxLength(255).IsRequired();
+            entity.Property(x => x.Subject).HasMaxLength(400).IsRequired();
+            entity.Property(x => x.Body).HasColumnType("nvarchar(max)").IsRequired();
+            entity.Property(x => x.Company).HasMaxLength(255);
+            entity.Property(x => x.JobTitle).HasMaxLength(255);
+            entity.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.Error).HasColumnType("nvarchar(max)");
+            entity.HasIndex(x => new { x.UserId, x.ScheduledAt });
+            entity.HasIndex(x => new { x.Status, x.ScheduledAt });
+            entity.HasOne(x => x.User)
+                .WithMany()
                 .HasForeignKey(x => x.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
